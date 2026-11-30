@@ -1487,4 +1487,27 @@ describe("contextInfo.usage passthrough", () => {
       prompt_tokens_details: { cached_tokens: 38400, cache_write_tokens: 64 },
     })
   })
+
+  test("streamed forced tool_choice retry adds both turns' usage through the plugin", async () => {
+    fake.state.turnFramesQueue = [
+      frames(USAGE, "我直接说明一下"),
+      frames({ ...USAGE, completion_tokens: 20, cache_write_tokens: 64, total_tokens: 19318 }, CALL_TEXT),
+    ]
+    const res = await ask({ tools: [TOOL], tool_choice: "required", stream: true })
+    const text = await res.text()
+    expect(res.status).toBe(200)
+    expect(fake.state.rounds).toBe(2)
+    expect(text).toContain('"finish_reason":"tool_calls"')
+    const framesWithUsage = streamUsage(text)
+    expect(framesWithUsage).toHaveLength(1)
+    expect(framesWithUsage[0].choices).toEqual([])
+    expect(framesWithUsage[0].usage).toEqual({
+      prompt_tokens: 38536,
+      completion_tokens: 38,
+      total_tokens: 38572,
+      cached_tokens: 38400,
+      prompt_tokens_details: { cached_tokens: 38400, cache_write_tokens: 64 },
+    })
+    expect(text.indexOf('"usage"')).toBeLessThan(text.indexOf("data: [DONE]"))
+  })
 })
